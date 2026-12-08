@@ -5,7 +5,7 @@ Step 2 of onboarding is confirmed in three parts, one message each:
 2.2 round by round, the field mappings and the status enum mappings in two tables,
 each listing unresolved items (red) first, then inferred ones to confirm (yellow),
 then high-confidence ones the user can skip (green);
-2.3 the enqueue view link of each round.
+2.3 lives in enqueue_views.py; only the result after set_enqueue_views is rendered here.
 """
 
 from __future__ import annotations
@@ -178,26 +178,6 @@ def render_mappings(*, report: dict[str, Any], page_url: str) -> str:
         "",
         "🔴 的项请给出选择，🟡 的项请确认推荐值是否正确。**映射有需要调整的吗？**"
         "可以直接在配置页第 2 步手动调整并保存（⭐️更快捷），也可以告诉我，我帮你调整。",
-    ]
-    lines += link_block(page_url)
-    return "\n".join(lines)
-
-
-def render_views_prompt(*, report: dict[str, Any], page_url: str) -> str:
-    """Step 2.3: ask for each round's enqueue view link; page_url points at the views step."""
-    lines = [
-        "**2.3 给出每一轮的入队条件**",
-        "",
-        "请提供每一轮的入队视图链接（底表里筛选出「这一轮该进专家端」的记录的视图，链接里要有 "
-        "table= 和 view=）：",
-        "",
-    ]
-    lines += [f"- {r['name']}：" for r in report["rounds"]]
-    lines += [
-        "",
-        "---",
-        "",
-        "可以直接在配置页第 2 步手动填写并保存（⭐️更快捷），也可以把链接发给我，我帮你填。",
     ]
     lines += link_block(page_url)
     return "\n".join(lines)

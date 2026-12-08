@@ -32,7 +32,9 @@ description: >
    先预览，用户同意后带 `confirm=true`。
 5. 换入队视图用 `set_enqueue_views(env, project_id, view_urls)`，key 是轮次 ID（`round-1`、
    `round-2`……）。它要求已有草稿；没有草稿时先按第 4 步保存一次。返回的视图名称和筛选条件摘要
-   原样告诉用户核对。
+   原样告诉用户核对。用户要我帮忙建视图时，先用 `suggest_enqueue_views(env, project_id, conditions=…)`
+   把用户要的条件整理成文字请用户确认，再按 [接入的 2.3](../audit-workbench-onboard/references/draft.md)
+   调用 `create_enqueue_views`，有问题一律交给用户处理。
 
 保存后给出配置页链接，用户可以在管理端看到回显。
 

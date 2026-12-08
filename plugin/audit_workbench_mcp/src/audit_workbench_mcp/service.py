@@ -14,7 +14,7 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
-from . import binding_compensation, draft_builder, errors, field_groups, handoff, lark, onboard_status, pipeline_check, readiness, references, report, sls
+from . import binding_compensation, draft_builder, enqueue_views, errors, field_groups, handoff, lark, onboard_status, pipeline_check, readiness, references, report, sls
 from . import trace as trace_mod
 from .client import AdminClient
 from .envs import get_env
@@ -593,16 +593,17 @@ class AuditWorkbenchService:
         }
 
     def _later_steps(self, built_report: dict[str, Any], env: str, project_id: int) -> dict[str, Any]:
-        """Messages for steps 2.2 and 2.3; shown one at a time after the field set is confirmed."""
-        # 配置页第 1 步是字段，第 2 步「审核规则配置」是角色字段、状态枚举映射和入队视图
-        rules_page = self.page_url(env, project_id).replace("step=1", "step=2")
+        """Message for step 2.2; step 2.3 is suggest_enqueue_views, run after 2.2 is confirmed."""
         return {
-            "mapping_markdown": report.render_mappings(report=built_report, page_url=rules_page),
-            "mappings_to_confirm": report.has_mappings_to_confirm(built_report),
-            "views_markdown": report.render_views_prompt(
-                report=built_report, page_url=rules_page
+            "mapping_markdown": report.render_mappings(
+                report=built_report, page_url=self.rules_page_url(env, project_id)
             ),
+            "mappings_to_confirm": report.has_mappings_to_confirm(built_report),
         }
+
+    def rules_page_url(self, env: str, project_id: int) -> str:
+        # 配置页第 1 步是字段，第 2 步「审核规则配置」是角色字段、状态枚举映射和入队视图
+        return self.page_url(env, project_id).replace("step=1", "step=2")
 
     async def set_enqueue_views(
         self,
@@ -658,6 +659,183 @@ class AuditWorkbenchService:
         )
         return saved
 
+    # ---- enqueue conditions (2.3) --------------------------------------------
+
+    async def _draft_context(self, env: str, project_id: int) -> dict[str, Any]:
+        editor = await self._editor(env, project_id)
+        draft = editor.get("draft")
+        if not draft:
+            raise errors.AuditWorkbenchError(errors.NOT_FOUND, "项目还没有草稿，先生成推荐配置")
+        config = draft.get("config") or {}
+        return {
+            "editor": editor,
+            "draft": draft,
+            "config": config,
+            "catalog": [f for f in editor.get("fieldCatalog") or [] if isinstance(f, dict)],
+            "names": dict(enqueue_views._rounds(config)),
+        }
+
+    @staticmethod
+    def _check_rounds(names: dict[str, str], round_ids: list[str]) -> None:
+        unknown = [rid for rid in round_ids if rid not in names]
+        if unknown:
+            raise errors.AuditWorkbenchError(
+                errors.VALIDATION_FAILED, "草稿里没有这些轮次", detail={"round_ids": unknown}
+            )
+
+    async def suggest_enqueue_views(
+        self,
+        env: str,
+        project_id: int,
+        round_ids: list[str] | None = None,
+        conditions: dict[str, list[dict[str, Any]]] | None = None,
+        limit: int = 5,
+    ) -> dict[str, Any]:
+        """Step 2.3, read-only: each round's recommended enqueue conditions as the final result.
+
+        conditions replaces the recommendation of the given rounds, used to re-show the
+        conditions after the user adjusted them.
+        """
+        ctx = await self._draft_context(env, project_id)
+        self._check_rounds(ctx["names"], list(round_ids or []) + list(conditions or {}))
+        workbench_type = int(ctx["config"].get("workbenchType") or 1)
+        refs = await self._references(env, workbench_type, project_id, limit)
+        rounds = enqueue_views.recommend(ctx["config"], ctx["catalog"], refs, round_ids)
+        for r in rounds:
+            if conditions and r["round_id"] in conditions:
+                r["conditions"] = [enqueue_views.coerce_condition(c) for c in conditions[r["round_id"]]]
+        page = self.rules_page_url(env, project_id)
+        return {
+            "ok": True, "env": env, "project_id": project_id, "reference_count": len(refs),
+            "rounds": rounds, "page_url": page,
+            "enqueue_markdown": enqueue_views.render_recommendation(
+                rounds, report.link_block(page), enqueue_views.multi_select_names(ctx["catalog"])
+            ),
+            "fetched_at": _now(),
+        }
+
+    async def _view_plan(
+        self, ctx: dict[str, Any], rounds: dict[str, list[dict[str, Any]]]
+    ) -> dict[str, Any]:
+        """Per round: view name, conditions, lark filter and the problems that block creating it."""
+        draft = ctx["draft"]
+        app_token, table_id = draft.get("feishu_app_token"), draft.get("feishu_table_id")
+        problems_all: list[str] = []
+        existing: set[str] = set()
+        if not app_token or not table_id:
+            problems_all.append("草稿里没有底表的 app_token / table_id，先重新解析底表。")
+        else:
+            listed = await asyncio.to_thread(lark.list_views, app_token, table_id)
+            if listed["ok"]:
+                existing = {v["name"] for v in listed["views"]}
+            else:
+                problems_all.append(f"读不到底表现有的视图，没法确认会不会重名：{listed['message']}")
+        rules = {r.get("roundId"): r for r in ctx["config"].get("auditStatusRules") or []}
+        plan = []
+        for rid, conds in rounds.items():
+            name = enqueue_views.view_name(ctx["names"][rid])
+            filter_json, problems = enqueue_views.to_lark_filter(conds, ctx["catalog"])
+            if name in existing:
+                problems.append(
+                    f"底表已经有叫「{name}」的视图，不会覆盖它。可以把这个视图的链接发给我，"
+                    "或者先在飞书里给它改个名字。"
+                )
+            plan.append({
+                "round_id": rid, "round_name": ctx["names"][rid], "view_name": name,
+                "conditions": conds, "filter": filter_json, "problems": problems,
+                "replaces_url": (rules.get(rid) or {}).get("enqueueViewUrl") or "",
+            })
+        return {"app_token": app_token, "table_id": table_id, "rounds": plan, "problems": problems_all,
+                "multi": enqueue_views.multi_select_names(ctx["catalog"])}
+
+    async def create_enqueue_views(
+        self,
+        env: str,
+        project_id: int,
+        rounds: dict[str, list[dict[str, Any]]],
+        confirm: bool = False,
+        confirm_project_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Build each round's enqueue view in the base, read it back, and fill the link into the draft.
+
+        Preview first. Any problem stops before writing; a failure while building stops at that
+        round, and views already built are reported, never deleted.
+        """
+        ctx = await self._draft_context(env, project_id)
+        self._check_rounds(ctx["names"], list(rounds))
+        rounds = {rid: [enqueue_views.coerce_condition(c) for c in conds] for rid, conds in rounds.items()}
+        plan = await self._view_plan(ctx, rounds)
+        blocked = bool(plan["problems"]) or any(r["problems"] for r in plan["rounds"])
+        if not confirm or blocked:
+            if confirm:
+                self._check_confirm(env, project_id, confirm_project_id)
+            return {
+                "ok": True, "preview": True, "executed": False, "env": env, "project_id": project_id,
+                "can_create": not blocked, "rounds": plan["rounds"], "problems": plan["problems"],
+                "create_markdown": enqueue_views.render_plan(plan, blocked, plan["multi"]),
+                "next": ("有问题要用户处理，处理好后重新调用；不要绕过" if blocked else
+                         "用户同意后带 confirm=true 再次调用"
+                         + (f"，并传 confirm_project_id={project_id}" if get_env(env).name == "prod" else "")),
+                "fetched_at": _now(),
+            }
+        self._check_confirm(env, project_id, confirm_project_id)
+        table_url = (ctx["config"].get("feishuTableUrl") or ctx["editor"].get("lastFeishuTableUrl")
+                     or f"https://feishu.cn/base/{plan['app_token']}")
+        results = await self._build_views(env, plan, table_url)
+        verified = {r["round_id"]: r["view_url"] for r in results if r["status"] == "ok"}
+        backfill: dict[str, Any] = {}
+        if verified:
+            try:
+                saved = await self.set_enqueue_views(env, project_id, verified)
+                backfill = {"ok": True, "missing_views": saved.get("missing_views")}
+            except errors.AuditWorkbenchError as exc:
+                backfill = {"ok": False, "error": exc.to_payload()}
+        page = self.rules_page_url(env, project_id)
+        return {
+            "ok": True, "executed": True, "env": env, "project_id": project_id,
+            "results": results, "backfill": backfill, "page_url": page,
+            "create_markdown": enqueue_views.render_results(results, backfill, report.link_block(page)),
+            "fetched_at": _now(),
+        }
+
+    async def _build_views(
+        self, env: str, plan: dict[str, Any], table_url: str
+    ) -> list[dict[str, Any]]:
+        """Create, set filter, read back; stop at the first round that fails."""
+        app_token, table_id = plan["app_token"], plan["table_id"]
+        results: list[dict[str, Any]] = []
+        for r in plan["rounds"]:
+            base = {"round_id": r["round_id"], "round_name": r["round_name"], "view_name": r["view_name"]}
+            if results and results[-1]["status"] != "ok":
+                results.append({**base, "status": "skipped"})
+                continue
+            created = await asyncio.to_thread(lark.create_view, app_token, table_id, r["view_name"])
+            if not created["ok"]:
+                results.append({**base, "status": "failed", "step": "新建视图", "message": created["message"]})
+                continue
+            url = enqueue_views.view_url(table_url, table_id, created["view_id"])
+            base["view_url"] = url
+            set_ = await asyncio.to_thread(
+                lark.set_view_filter, app_token, table_id, created["view_id"], r["filter"]
+            )
+            if not set_["ok"]:
+                results.append({**base, "status": "failed", "step": "写入筛选条件", "message": set_["message"]})
+                continue
+            try:
+                parsed = await self._client.request(
+                    get_env(env), "POST", "/admin/audit-workbench/parse-view-filter", json={"view_url": url}
+                )
+            except errors.AuditWorkbenchError as exc:
+                results.append({**base, "status": "failed", "step": "后端回读视图", "message": exc.message})
+                continue
+            diffs = enqueue_views.compare(r["conditions"], parsed, plan["multi"])
+            if diffs:
+                results.append({**base, "status": "mismatch", "step": "回读核对", "diffs": diffs,
+                                "summary": parsed.get("summary_text")})
+                continue
+            results.append({**base, "status": "ok"})
+        return results
+
     # ---- hand-off (3.4) -------------------------------------------------------
 
     async def ensure_app_collaborator(self, env: str, app_token: str) -> dict[str, Any]:
@@ -690,7 +868,7 @@ class AuditWorkbenchService:
     async def verify_pipeline(
         self, env: str, project_id: int, timeout: float = 90, interval: float = 5
     ) -> dict[str, Any]:
-        """After publish: auditors, talent_id lookup, 人才招聘 collaborator, workflow creation."""
+        """After publish: auditors, 人才招聘 collaborator, workflow creation."""
         target = get_env(env)
         editor = await self._editor(env, project_id)
         published = editor.get("published") or {}
@@ -709,16 +887,11 @@ class AuditWorkbenchService:
             target, "GET", f"/admin/projects/{project_id}/auditors", params={"skip": 0, "limit": 1}
         )
         count = int((auditors.get("summary") or {}).get("auditor_count") or auditors.get("count") or 0)
-        fields, tables, collaborator = await asyncio.gather(
-            asyncio.to_thread(lark.list_fields, app_token, table_id),
-            asyncio.to_thread(lark.list_tables, app_token),
-            asyncio.to_thread(lark.app_collaborator, app_token),
-        )
+        collaborator = await asyncio.to_thread(lark.app_collaborator, app_token)
         waited = await self.wait_workflows(env, project_id, timeout, interval)
 
         items = (
             [pipeline_check.auditors_item(count)]
-            + pipeline_check.talent_id_items(config, fields, tables)
             + [pipeline_check.collaborator_item(collaborator)]
             + [pipeline_check.workflow_item(waited["data"], waited["timed_out"])]
         )

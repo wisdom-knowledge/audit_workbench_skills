@@ -33,7 +33,8 @@
 上次的 `mapping_markdown` 也不在了。这时不重新生成推荐（会覆盖草稿），先问用户：字段和映射是否
 已经确认过。
 
-- 已确认：直接进入 2.3，只问 `missing_views` 里那几轮的视图链接。
+- 已确认：直接进入 2.3，用 `suggest_enqueue_views(env, project_id, round_ids=missing_views)` 只推荐
+  还差的那几轮。
 - 没确认：给出 `onboard_status` 返回的 `page_url`（管理端配置页），请用户在配置页核对：第 1 步
   是展示字段，第 2 步是角色字段和状态映射，核对完再进入 2.3。
 

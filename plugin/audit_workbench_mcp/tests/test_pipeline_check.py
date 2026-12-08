@@ -17,14 +17,13 @@ CONFIG = {
     "feishuTableUrl": "https://x.feishu.cn/base/APP?table=tblData",
     "fieldRounds": [{"id": "round-1", "name": "一轮"}, {"id": "round-2", "name": "二轮"}],
     "auditStatusRules": [
-        {"roundId": "round-1", "talentIdFieldId": "fldLook"},
-        {"roundId": "round-2", "talentIdFieldId": "fldText"},
+        {"roundId": "round-1", "statusFieldId": "fldStatus1", "reviewerFieldId": "fldReviewer1"},
+        {"roundId": "round-2", "statusFieldId": "fldStatus2", "reviewerFieldId": "fldReviewer2"},
     ],
 }
 FIELDS = {"ok": True, "fields": [
-    {"id": "fldLook", "name": "审核员talent_id", "type": "lookup", "from": "审核员列表", "select": "talent_id"},
-    {"id": "fldText", "name": "talent_id", "type": "text"},
-    {"id": "fldGone", "name": "一面用户 id", "type": "lookup", "from": "tblDeleted", "select": "fldX"},
+    {"id": "fldStatus1", "name": "一轮审核状态", "type": "single_select"},
+    {"id": "fldReviewer1", "name": "一轮审核员", "type": "person"},
 ]}
 TABLES = {"ok": True, "tables": [{"id": "tblData", "name": "数据底表"}, {"id": "tblAud", "name": "审核员列表"}]}
 
@@ -36,30 +35,6 @@ def states(items: list[dict[str, Any]]) -> list[str]:
 def test_auditors_item() -> None:
     assert pipeline_check.auditors_item(0)["state"] == "fail"
     assert pipeline_check.auditors_item(2)["state"] == "pass"
-
-
-def test_talent_id_must_be_lookup_into_this_base() -> None:
-    items = pipeline_check.talent_id_items(CONFIG, FIELDS, TABLES)
-    assert states(items) == ["pass", "fail"]
-    assert items[0]["detail"].startswith("一轮：")
-    assert "不是查找引用" in items[1]["detail"]
-
-
-@pytest.mark.parametrize(
-    ("field_id", "expect"),
-    [("fldGone", "不在当前多维表格里"), ("fldMissing", "在底表里不存在"), ("", "没有配置")],
-)
-def test_talent_id_failures(field_id: str, expect: str) -> None:
-    config = {**CONFIG, "auditStatusRules": [{"roundId": "round-1", "talentIdFieldId": field_id}]}
-    [item] = pipeline_check.talent_id_items(config, FIELDS, TABLES)
-    assert item["state"] == "fail" and expect in item["detail"]
-
-
-def test_talent_id_unreadable_counts_as_fail() -> None:
-    [item] = pipeline_check.talent_id_items(CONFIG, {"ok": False, "message": "no perm"}, TABLES)
-    assert item["state"] == "fail" and "no perm" in item["detail"]
-    [item] = pipeline_check.talent_id_items(CONFIG, FIELDS, {"ok": False, "message": "x", "tables": []})
-    assert item["state"] == "fail"
 
 
 @pytest.mark.parametrize(
@@ -128,9 +103,6 @@ def make_service(editor: dict[str, Any], auditor_count: int, workflows: dict[str
 
 
 def test_verify_pipeline_runs_all_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[tuple] = []
-    monkeypatch.setattr(lark, "list_fields", lambda a, t: seen.append(("fields", a, t)) or FIELDS)
-    monkeypatch.setattr(lark, "list_tables", lambda a: TABLES)
     monkeypatch.setattr(lark, "app_collaborator", lambda a: {"ok": True, "member": {"perm": "full_access"}})
     editor = {"draft": None, "published": {"version": 2, "config": CONFIG}}
     workflows = {"publishedVersion": 2, "planError": None, "expectedCount": 1, "items": [
@@ -139,9 +111,7 @@ def test_verify_pipeline_runs_all_checks(monkeypatch: pytest.MonkeyPatch) -> Non
 
     out = asyncio.run(service.verify_pipeline("boe", 7, timeout=0, interval=0))
     keys = [(i["key"], i["state"]) for i in out["data"]["items"]]
-    assert keys == [("auditors", "pass"), ("talent_id_lookup", "pass"), ("talent_id_lookup", "fail"),
-                    ("app_collaborator", "pass"), ("workflows", "pass")]
-    assert seen == [("fields", "APP", "tblData")]
+    assert keys == [("auditors", "pass"), ("app_collaborator", "pass"), ("workflows", "pass")]
     assert "全链路校验" in out["checklist_markdown"]
     parse = next(c for c in calls if c.url.path.endswith("/parse-feishu"))
     assert b"project_id" not in parse.content  # must not rewrite the field catalog

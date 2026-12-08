@@ -69,6 +69,8 @@ def test_tool_names_exist_in_mcp():
         "confirm_env", "compensation_markdown", "run_id", "result_unknown",
         # 按飞书账号名查 talent_id 的返回字段
         "lookup_markdown", "not_found",
+        # 入队条件推荐和代建视图的参数和返回字段
+        "enqueue_markdown", "create_markdown", "round_ids", "can_create",
     }
     unknown = set()
     for doc in _docs():

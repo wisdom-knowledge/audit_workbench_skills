@@ -121,6 +121,46 @@ def ensure_app_collaborator(app_token: str, runner: Runner = _run) -> dict[str, 
     return {"ok": True, "action": action, "app": RECRUIT_APP_NAME, "from": hit.get("perm") if hit else None}
 
 
+def list_views(app_token: str, table_id: str, runner: Runner = _run) -> dict[str, Any]:
+    """{"ok", "views": [{"id", "name"}]} of the table."""
+    resp = call(["base", "+view-list", "--base-token", app_token, "--table-id", table_id,
+                 "--as", "user", "--format", "json"], runner)
+    if not resp.get("ok"):
+        return {"ok": False, "message": _error(resp), "views": []}
+    views = (resp.get("data") or {}).get("views") or []
+    return {"ok": True, "views": [
+        {"id": str(v.get("id") or v.get("view_id") or ""), "name": str(v.get("name") or v.get("view_name") or "")}
+        for v in views if isinstance(v, dict)
+    ]}
+
+
+def create_view(app_token: str, table_id: str, name: str, runner: Runner = _run) -> dict[str, Any]:
+    """Create a grid view; {"ok", "view_id"} or {"ok": False, "message"}."""
+    resp = call(["base", "+view-create", "--base-token", app_token, "--table-id", table_id,
+                 "--json", json.dumps({"name": name, "type": "grid"}, ensure_ascii=False),
+                 "--as", "user", "--format", "json"], runner)
+    if not resp.get("ok"):
+        return {"ok": False, "message": _error(resp)}
+    data = resp.get("data") or {}
+    view = data.get("view") or (data.get("views") or [None])[0] or data
+    view_id = str((view or {}).get("id") or (view or {}).get("view_id") or "")
+    if not view_id:
+        return {"ok": False, "message": "lark-cli 没有返回新视图的 ID"}
+    return {"ok": True, "view_id": view_id}
+
+
+def set_view_filter(
+    app_token: str, table_id: str, view_id: str, filter_json: dict[str, Any], runner: Runner = _run
+) -> dict[str, Any]:
+    """Overwrite the view's filter; {"ok"} or {"ok": False, "message"}."""
+    resp = call(["base", "+view-set-filter", "--base-token", app_token, "--table-id", table_id,
+                 "--view-id", view_id, "--json", json.dumps(filter_json, ensure_ascii=False),
+                 "--as", "user", "--format", "json"], runner)
+    if not resp.get("ok"):
+        return {"ok": False, "message": _error(resp)}
+    return {"ok": True}
+
+
 def _workflow_of(resp: dict[str, Any]) -> dict[str, Any]:
     data = resp.get("data") or {}
     return data.get("workflow") or data

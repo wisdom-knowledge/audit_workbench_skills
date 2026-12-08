@@ -1,4 +1,4 @@
-"""Post-publish full-chain check: auditors, base dependencies, workflow creation.
+"""Post-publish full-chain check: auditors, collaborator, workflow creation.
 
 Pure functions over data already fetched, so the rules are easy to test. Every
 item is pass or fail; a check that could not be read counts as fail. The only
@@ -15,8 +15,6 @@ from . import lark
 PASS, FAIL, PENDING = "pass", "fail", "pending"
 _ICON = {PASS: "✅", FAIL: "❌", PENDING: "⏳"}
 
-LOOKUP = "lookup"
-
 
 def _item(key: str, label: str, state: str, detail: str) -> dict[str, Any]:
     return {"key": key, "label": label, "state": state, "detail": detail}
@@ -26,52 +24,6 @@ def auditors_item(count: int) -> dict[str, Any]:
     if count > 0:
         return _item("auditors", "有审核员", PASS, f"已有 {count} 位审核员")
     return _item("auditors", "有审核员", FAIL, "项目还没有审核员，用 add_auditors 添加")
-
-
-def _round_names(config: dict[str, Any]) -> dict[str, str]:
-    return {
-        str(r.get("id") or ""): str(r.get("name") or r.get("id") or "")
-        for r in config.get("fieldRounds") or []
-        if isinstance(r, dict)
-    }
-
-
-def talent_id_items(
-    config: dict[str, Any],
-    fields: dict[str, Any],
-    tables: dict[str, Any],
-) -> list[dict[str, Any]]:
-    """One item per round: the talent_id field must be a lookup into a table of this base."""
-    label = "依赖无误：审核员 talent_id 引用"
-    rules = [r for r in config.get("auditStatusRules") or [] if isinstance(r, dict)]
-    if not rules:
-        return [_item("talent_id_lookup", label, FAIL, "已发布配置里没有轮次规则")]
-    if not fields.get("ok"):
-        return [_item("talent_id_lookup", label, FAIL, f"读不到底表字段：{fields.get('message') or '未知错误'}")]
-    if not tables.get("ok"):
-        return [_item("talent_id_lookup", label, FAIL, f"读不到底表所在多维表格的数据表：{tables.get('message') or '未知错误'}")]
-
-    by_id = {str(f.get("id") or ""): f for f in fields.get("fields") or []}
-    known = {t["id"] for t in tables["tables"] if t["id"]} | {t["name"] for t in tables["tables"] if t["name"]}
-    names = _round_names(config)
-    items = []
-    for rule in rules:
-        round_id = str(rule.get("roundId") or "")
-        prefix = f"{names.get(round_id) or round_id}："
-        fid = str(rule.get("talentIdFieldId") or "").strip()
-        field = by_id.get(fid)
-        if not fid:
-            state, detail = FAIL, "没有配置 talent_id 字段"
-        elif field is None:
-            state, detail = FAIL, f"talent_id 字段 {fid} 在底表里不存在"
-        elif field.get("type") != LOOKUP:
-            state, detail = FAIL, f"「{field.get('name')}」是 {field.get('type')} 字段，不是查找引用"
-        elif str(field.get("from") or "") not in known:
-            state, detail = FAIL, f"「{field.get('name')}」引用的表 {field.get('from') or '空'} 不在当前多维表格里"
-        else:
-            state, detail = PASS, f"「{field.get('name')}」引用「{field.get('from')}」的 {field.get('select')}"
-        items.append(_item("talent_id_lookup", label, state, prefix + detail))
-    return items
 
 
 def collaborator_item(state: dict[str, Any]) -> dict[str, Any]:

@@ -386,8 +386,6 @@ def _ends_with_link(text: str, url: str) -> None:
 def test_every_step_puts_the_config_link_last() -> None:
     _ends_with_link(_render(), URL)
     _ends_with_link(_mappings(_two_round_report()), "https://admin/p/1234")
-    views = report.render_views_prompt(report=_two_round_report(), page_url="https://admin/p/1234?step=2")
-    _ends_with_link(views, "https://admin/p/1234?step=2")
 
 
 def test_unsaved_preview_link_says_draft_not_saved() -> None:
@@ -395,12 +393,6 @@ def test_unsaved_preview_link_says_draft_not_saved() -> None:
     assert "尚未保存" in preview.splitlines()[0]
     assert "> 👉 **管理端配置页（草稿尚未保存" in preview
     _ends_with_link(preview, URL)
-
-
-def test_views_step_lists_every_round() -> None:
-    text = report.render_views_prompt(report=_two_round_report(), page_url="u")
-    assert text.startswith("**2.3 给出每一轮的入队条件**")
-    assert "- 轮次一：\n- 轮次二：" in text
 
 
 # ---- service: save rules -------------------------------------------------------------
@@ -458,10 +450,9 @@ def test_no_draft_saves_directly() -> None:
     parse = json.loads(next(c for c in calls if c.url.path.endswith("/parse-feishu")).content)
     assert parse == {"table_url": "https://x.feishu.cn/base/app?table=tbl", "project_id": 1234}
     assert out["page_url"] == "https://admin-test.meetchances.com/projects/1234/audit-workbench?step=1"
-    # 2.2、2.3 的文本随结果一起返回，由技能在用户确认上一步后再展示
+    # 2.2 的文本随结果一起返回，由技能在用户确认 2.1 后再展示；2.3 由 suggest_enqueue_views 生成
     assert out["mapping_markdown"].startswith("**2.2 ") and isinstance(out["mappings_to_confirm"], bool)
-    assert out["views_markdown"].startswith("**2.3 ") and "需要确认的字段映射" not in out["report_markdown"]
-    assert out["views_markdown"].endswith("audit-workbench?step=2**")
+    assert "views_markdown" not in out and "需要确认的字段映射" not in out["report_markdown"]
     # 映射在配置页第 2 步「审核规则配置」
     assert out["mapping_markdown"].endswith("audit-workbench?step=2**") or not out["mappings_to_confirm"]
     if out["mappings_to_confirm"]:

@@ -3,6 +3,19 @@
 版本号同时写在 `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和
 `audit_workbench_mcp/pyproject.toml`，三处保持一致，`check_setup` 返回的就是这个版本。
 
+## 1.0.8
+
+- 接入 2.3 改为先推荐入队条件：新增只读工具 `suggest_enqueue_views`，在 2.2 确认后按草稿里的状态映射
+  和同环境、同模版参考项目的入队视图，给出每一轮的入队条件，只展示最终结果（`enqueue_markdown`），
+  不展示依据和档位。条件用日常说法写，每轮一句「同时满足以下 N 条的记录进入轮次X」。不跨环境参考。
+- 新增写工具 `create_enqueue_views`：按用户确认的条件用 lark-cli 在底表建视图，让后端回读逐条核对，
+  一致的轮次才回填链接。写不进视图的条件、重名视图等问题在预览里全部列出，有问题时不建；某一轮失败
+  就停下，已建的视图不删除，交给用户决定。
+- `get_reference_configs` 每轮多返回 `enqueue`（参考项目发布时解析出的入队条件）。
+- `suggest_draft` 不再返回 `views_markdown`。
+- 入队条件按飞书筛选的叫法展示和写入：单选只有一个选项时用「等于」/「不等于」（lark-cli `==` / `!=`），
+  多个选项或多选字段用「包含」/「不包含」（`intersects` / `disjoint`）。飞书单选的「等于」只能选一个选项。
+
 ## 1.0.7
 
 - 新增子技能 `audit-workbench-talent-feishu` 和工具 `compensate_talent_feishu_binding` /

@@ -40,9 +40,10 @@ b. get_reference_configs 取参考项目。按分组和语义判断轮次数，�
      "status_mapping":{"<飞书选项>":{"target":"<平台状态>","basis":"exact|semantic|none","reason":"…"}}}]}
    fields 只放本底表里的字段；名称相同才算 exact，凭语义判断的一律 semantic。
 c. suggest_draft 保存草稿。推荐配置分三步确认，每步只展示一段、等用户确认后再进下一步：
-   2.1 report_markdown（展示字段）→ 2.2 mapping_markdown（字段映射和状态枚举映射）→ 2.3 views_markdown（入队视图链接）。
-   mappings_to_confirm=false 时 2.2 只展示结论，不等用户确认。
-d. 用户给出视图链接后调用 set_enqueue_views；要改字段或映射时，get_editor 读草稿后用 save_draft 保存。
+   2.1 report_markdown（展示字段）→ 2.2 mapping_markdown（字段映射和状态枚举映射）→ 2.3 suggest_enqueue_views 的 enqueue_markdown（入队条件）。
+   mappings_to_confirm=false 时 2.2 只展示结论，不等用户确认。2.3 要在 2.2 确认之后再调用，推荐按草稿里最新的状态映射计算。
+d. 入队条件确认后二选一：用户给出视图链接时调用 set_enqueue_views；用户要我建视图时调用 create_enqueue_views，先预览，有问题原样告诉用户、等用户处理，不绕过。
+   要改字段或映射时，get_editor 读草稿后用 save_draft 保存。
 
 发布与交接：
 e. pre_publish_checklist 展示发布前清单，用户确认后 publish。
@@ -59,6 +60,7 @@ h. verify_pipeline 做发布后全链路校验，把 checklist_markdown 原样�
 
 所有写操作默认只返回预览（confirm=false），把预览给用户看并得到同意后，再带 confirm=true 调用。
 例外：suggest_draft 在项目没有草稿时直接保存；set_enqueue_views 只写用户在对话中给出的链接，直接保存。
+create_enqueue_views 会在用户的飞书底表新建视图，不属于例外，必须先预览。
 生产环境（env=prod）的写操作还要传 confirm_project_id，值与 project_id 相同。
 返回 conflict 时先 get_editor 重新读取，不要强行覆盖。返回 unauthorized 时调用 login。
 """
@@ -324,7 +326,7 @@ async def get_field_groups(
     return await _service.get_field_groups(env, app_token, table_id)
 
 
-@_tool("推荐配置第 3 步：按对齐表组装草稿并保存，返回三段依次展示的文本：report_markdown（2.1 展示字段）、mapping_markdown（2.2 字段映射和状态枚举映射）、views_markdown（2.3 入队视图链接），以及配置页链接。每段等用户确认后再展示下一段。计票、置信度、布局都由工具按规则计算。项目没有草稿时直接保存；已有草稿时只返回预览，用户同意覆盖后带 confirm=true 再调用。alignment 格式见工具 instructions。")
+@_tool("推荐配置第 3 步：按对齐表组装草稿并保存，返回两段依次展示的文本：report_markdown（2.1 展示字段）、mapping_markdown（2.2 字段映射和状态枚举映射），以及配置页链接。每段等用户确认后再展示下一段；2.3 入队条件在 2.2 确认后用 suggest_enqueue_views 生成。计票、置信度、布局都由工具按规则计算。项目没有草稿时直接保存；已有草稿时只返回预览，用户同意覆盖后带 confirm=true 再调用。alignment 格式见工具 instructions。")
 async def suggest_draft(
     env: EnvArg,
     project_id: ProjectIdArg,
@@ -347,6 +349,34 @@ async def set_enqueue_views(
     view_urls: Annotated[dict[str, str], Field(description="{轮次 ID: 视图链接}")],
 ) -> dict[str, Any]:
     return await _service.set_enqueue_views(env, project_id, view_urls)
+
+
+ConditionsArg = Annotated[
+    dict[str, list[dict[str, Any]]],
+    Field(description='{轮次 ID: [条件]}，条件为 {"field":"<字段名>","op":"in|not_in|empty|non_empty|>|>=|<|<=","values":["…"],"or_empty":false}，同一轮的条件同时满足'),
+]
+
+
+@_tool("推荐配置 2.3：按草稿里已确认的状态映射和同环境、同模版参考项目的入队视图，推荐每一轮的入队条件，只读。返回 rounds（每轮条件）和 enqueue_markdown（原样展示给用户）。在 2.2 确认之后调用。用户调整了某几轮的条件时，用 conditions 传入调整后的条件重新生成展示文本。")
+async def suggest_enqueue_views(
+    env: EnvArg,
+    project_id: ProjectIdArg,
+    round_ids: Annotated[list[str] | None, Field(description="只推荐这几轮，不传则全部轮次")] = None,
+    conditions: Annotated[dict[str, list[dict[str, Any]]] | None, Field(description="用户调整后的条件，格式同 create_enqueue_views 的 rounds")] = None,
+    limit: Annotated[int, Field(ge=1, le=10)] = 5,
+) -> dict[str, Any]:
+    return await _service.suggest_enqueue_views(env, project_id, round_ids, conditions, limit)
+
+
+@_tool("按用户确认的入队条件，用 lark-cli 以用户身份在底表为每一轮新建视图，再让后端回读视图逐条核对，核对一致的轮次把链接回填草稿。confirm=false 返回预览和所有阻断问题（写不进视图的条件、重名视图等），有问题时即使 confirm=true 也不会建。建的过程中某一轮失败就停下，已建的视图不删除。把 create_markdown 原样展示给用户。")
+async def create_enqueue_views(
+    env: EnvArg,
+    project_id: ProjectIdArg,
+    rounds: ConditionsArg,
+    confirm: ConfirmArg = False,
+    confirm_project_id: ConfirmProjectIdArg = None,
+) -> dict[str, Any]:
+    return await _service.create_enqueue_views(env, project_id, rounds, confirm, confirm_project_id)
 
 
 @_tool("初始化：用 lark-cli 以用户身份把「人才招聘」应用设为底表可管理协作者（不在就添加，权限不够就升级）。后端 Worker 用这个应用建工作流，发布前必须完成。app_token 取自 parse_feishu。用户已授权直接执行，结果要告诉用户。")

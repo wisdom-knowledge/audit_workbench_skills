@@ -27,6 +27,8 @@
 | `get_reference_configs` | `GET /admin/audit-workbench/recent-published` + 各项目 editor | 读 |
 | `get_field_groups` | lark-cli 以用户身份读取底表字段分组 | 读 |
 | `suggest_draft` | 按对齐表组装草稿并保存，返回终端报告 | 写（无草稿时直接保存） |
+| `suggest_enqueue_views` | 按草稿状态映射和参考项目入队视图推荐每轮入队条件 | 读 |
+| `create_enqueue_views` | lark-cli 以用户身份在底表建入队视图，后端回读核对后回填草稿 | 写（先预览，有问题不建） |
 | `set_enqueue_views` | 把用户给出的入队视图链接写入草稿 | 写（直接保存） |
 | `ensure_app_collaborator` | lark-cli 以用户身份把「人才招聘」设为底表可管理协作者 | 写（初始化时直接执行） |
 | `pre_publish_checklist` | 草稿 + `validate`，列出发布后会创建的工作流 | 读 |
@@ -48,7 +50,7 @@ Agent 只做语义对齐：判断本项目底表的每个字段在各参考项�
 - 布局取覆盖已纳入字段最多的参考项目，没覆盖到的字段按区域追加为单列块，每个区域至少保留一个块。
 - 映射的置信度：名称或文案一致为高；凭语义推断为低；没有结果为未推荐出。Agent 没给出的状态选项，取参考项目里同一文案的多数映射。
 
-报告由 `report.py` 生成，分三段依次请用户确认：`report_markdown`（2.1 每轮推荐的展示字段，草稿已保存时配置页链接单独放在最前面）、`mapping_markdown`（2.2 按轮次分开，每轮一张字段映射表、一张状态枚举映射表，表内依次是没推荐出来的 🔴、系统自动推荐出来但需要确认的 🟡、置信度最高可以不关注的 🟢）、`views_markdown`（2.3 每轮的入队视图链接）。
+报告分三段依次请用户确认，前两段由 `report.py` 随 `suggest_draft` 生成，第三段由 `enqueue_views.py` 在 2.2 确认后生成：`report_markdown`（2.1 每轮推荐的展示字段，草稿已保存时配置页链接单独放在最前面）、`mapping_markdown`（2.2 按轮次分开，每轮一张字段映射表、一张状态枚举映射表，表内依次是没推荐出来的 🔴、系统自动推荐出来但需要确认的 🟡、置信度最高可以不关注的 🟢）、`enqueue_markdown`（2.3 每轮推荐的入队条件，只列最终结果）。
 
 写操作默认 `confirm=false`，只返回预览：目标环境、项目、请求摘要、当前状态和影响，不发请求。带 `confirm=true` 才执行，执行后回读 editor，在 `after` 里返回新的版本与更新时间。生产环境还要传 `confirm_project_id`，值与 `project_id` 相同。
 

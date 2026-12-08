@@ -32,7 +32,7 @@ def planned_workflows(config: dict[str, Any], workbench_type: int) -> list[dict[
                 "round": label,
                 "kind": "入队",
                 "detail": f"监听{_col(names.get(rule.get('statusFieldId', '')))}"
-                f"{_col(names.get(rule.get('talentIdFieldId', '')))}，满足入队条件时为审核员建任务",
+                f"{_col(names.get(rule.get('reviewerFieldId', '')))}，满足入队条件时为审核员建任务",
                 "needs_repair": False,
             }
         )

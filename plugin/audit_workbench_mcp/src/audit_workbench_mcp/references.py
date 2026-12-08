@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .enqueue_views import normalize_backend_condition
+
 AREAS = ("QUESTION_INFO", "EXPERT_INFO", "MACHINE_AUDIT_INFO", "AUDIT_ACTION")
 
 # Round rule keys that bind a role to a field, in display order.
@@ -46,6 +48,18 @@ def _layout_for(config: dict[str, Any], round_id: str, index: int) -> dict[str, 
     return (config.get("layout") or {}) if index == 0 else {}
 
 
+def _enqueue(rule: dict[str, Any]) -> list[dict[str, Any]]:
+    """The round's enqueue view conditions as parsed at publish time, by field name."""
+    snap = rule.get("enqueueViewFilter")
+    if not isinstance(snap, dict) or not snap.get("has_filter"):
+        return []
+    # 「满足任一」的视图拆成单条不再成立，不拿来做推荐
+    if str(snap.get("conjunction") or "and").lower() not in ("and", "且"):
+        return []
+    conds = [normalize_backend_condition(c) for c in snap.get("conditions") or [] if isinstance(c, dict)]
+    return [c for c in conds if c]
+
+
 def compact_config(project: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """Reference project → {project_id, name, published_at, canvas_ratio, rounds[...]}."""
     rules = {
@@ -80,6 +94,7 @@ def compact_config(project: dict[str, Any], config: dict[str, Any]) -> dict[str,
                 "status_mapping": {
                     k: v for k, v in (rule.get("statusValueMapping") or {}).items() if v
                 },
+                "enqueue": _enqueue(rule),
                 "layout": {
                     area: [
                         {

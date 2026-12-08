@@ -70,15 +70,15 @@ def test_manual_clear_step_detection() -> None:
 # ---- pre-publish checklist -------------------------------------------------------
 
 CONFIG = {
-    "sourceFields": [{"id": "s1", "name": "一轮状态"}, {"id": "t1", "name": "一轮talent"}, {"id": "a1", "name": "一轮操作"}],
-    "auditStatusRules": [{"roundId": "round-1", "statusFieldId": "s1", "talentIdFieldId": "t1", "auditActionFieldId": "a1"}],
+    "sourceFields": [{"id": "s1", "name": "一轮状态"}, {"id": "r1", "name": "一轮审核员"}, {"id": "t1", "name": "一轮talent"}, {"id": "a1", "name": "一轮操作"}],
+    "auditStatusRules": [{"roundId": "round-1", "statusFieldId": "s1", "reviewerFieldId": "r1", "talentIdFieldId": "t1", "auditActionFieldId": "a1"}],
 }
 
 
 def test_planned_workflows_template_one_and_two() -> None:
     one = handoff.planned_workflows(CONFIG, 1)
     assert [(w["round"], w["kind"]) for w in one] == [("轮次一", "入队")]
-    assert "「一轮状态」「一轮talent」" in one[0]["detail"]
+    assert "「一轮状态」「一轮审核员」" in one[0]["detail"]
     two = handoff.planned_workflows(CONFIG, 2)
     assert [w["kind"] for w in two] == ["入队", "审核操作"] and two[1]["needs_repair"]
 
