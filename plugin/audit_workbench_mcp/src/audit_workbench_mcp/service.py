@@ -14,7 +14,7 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
-from . import draft_builder, errors, field_groups, handoff, lark, onboard_status, pipeline_check, readiness, references, report, sls
+from . import binding_compensation, draft_builder, errors, field_groups, handoff, lark, onboard_status, pipeline_check, readiness, references, report, sls
 from . import trace as trace_mod
 from .client import AdminClient
 from .envs import get_env
@@ -840,3 +840,120 @@ class AuditWorkbenchService:
         items = data.get("items") or []
         return self._ok(env, project_id, data, binding_markdown=handoff.render_binding(items),
                         unbound=[i["talentId"] for i in items if i.get("state") == "UNBOUND"])
+
+    async def find_talent_by_feishu_name(
+        self, env: str, feishu_names: list[str]
+    ) -> dict[str, Any]:
+        data = await self._client.request(
+            get_env(env), "GET", "/admin/talent-feishu-binding/lookup",
+            params={"feishu_names": feishu_names},
+        )
+        items = data.get("items") or []
+        return self._ok(
+            env, None, data,
+            lookup_markdown=handoff.render_name_lookup(items),
+            resolved={i["feishuName"]: i["matches"][0]["talentId"]
+                      for i in items if len(i.get("matches") or []) == 1},
+            ambiguous=[i["feishuName"] for i in items if len(i.get("matches") or []) > 1],
+            not_found=[i["feishuName"] for i in items if not i.get("matches")],
+        )
+
+    # ---- 千识-飞书绑定 diff 补偿（人工介入入口）-------------------------------
+
+    _COMPENSATION_PATH = "/admin/talent-feishu-binding/compensation-runs"
+
+    async def compensate_talent_feishu_binding(
+        self,
+        env: str,
+        write: bool = False,
+        confirm: bool = False,
+        confirm_env: str | None = None,
+        sample_limit: int = 20,
+        timeout: float = 240,
+        interval: float = 5,
+    ) -> dict[str, Any]:
+        """启动一次后端补偿并等待结果。write=False 只 diff 不写表，直接执行；
+        write=True 先返回预览，confirm=true 才写表，生产还要 confirm_env="prod"。"""
+        target = get_env(env)
+        if write and not confirm:
+            next_step = "确认无误后，带 confirm=true 再次调用"
+            if target.name == "prod":
+                next_step += "，并传 confirm_env=\"prod\""
+            return {
+                "ok": True,
+                "preview": True,
+                "executed": False,
+                "env": env,
+                "action": "千识-飞书绑定 diff 并写表",
+                "request": {"dry_run": False, "sample_limit": sample_limit},
+                "impact": (
+                    "后端全量读飞书用户绑定表，每个 talent 取最新一条记录，和 talent_feishu_binding "
+                    "比对，缺行就新增，union_id、飞书账号名任一不同就整行覆盖（账号名读不到的覆盖为空）。不删除任何行，"
+                    "不影响每日定时补偿。"
+                ),
+                "warnings": ["建议先用 write=false 只 diff 一次，看过指标再写表。"],
+                "next": next_step,
+                "fetched_at": _now(),
+            }
+        if write and target.name == "prod" and confirm_env != "prod":
+            raise errors.AuditWorkbenchError(
+                errors.CONFIRM_MISMATCH,
+                "生产环境写表必须传 confirm_env=\"prod\"",
+                detail={"env": env, "confirm_env": confirm_env},
+            )
+        try:
+            run = await self._client.request(
+                target,
+                "POST",
+                self._COMPENSATION_PATH,
+                json={"dry_run": not write, "sample_limit": sample_limit},
+                is_write=True,
+            )
+        except errors.AuditWorkbenchError as exc:
+            if exc.code == errors.CONFLICT:
+                running = (exc.detail or {}).get("running_run_id")
+                raise errors.AuditWorkbenchError(
+                    errors.CONFLICT,
+                    exc.message,
+                    http_status=exc.http_status,
+                    detail=exc.detail,
+                    hint=(
+                        f"已有手动补偿在执行，用 get_binding_compensation(run_id=\"{running}\") 等它结束，"
+                        "不要重复触发。"
+                        if running
+                        else "已有手动补偿在执行，稍后再试。"
+                    ),
+                ) from exc
+            if exc.code == errors.UNAVAILABLE:
+                exc.detail = {
+                    "result_unknown": True,
+                    "next": "任务可能已经启动。不要立刻重试，稍后再触发；返回 conflict 时按其中的 running_run_id 查询。",
+                }
+            raise
+        return await self.get_binding_compensation(env, run["run_id"], timeout, interval)
+
+    async def get_binding_compensation(
+        self, env: str, run_id: str, timeout: float = 240, interval: float = 5
+    ) -> dict[str, Any]:
+        """轮询任务直到结束或超时；timeout=0 只查一次。"""
+        target = get_env(env)
+        path = f"{self._COMPENSATION_PATH}/{run_id}"
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        polls = 0
+        while True:
+            run = await self._client.request(target, "GET", path)
+            polls += 1
+            finished = run.get("status") in ("succeeded", "failed")
+            remaining = deadline - loop.time()
+            if finished or remaining <= 0:
+                return self._ok(
+                    env,
+                    None,
+                    run,
+                    run_id=run_id,
+                    timed_out=not finished,
+                    polls=polls,
+                    compensation_markdown=binding_compensation.render(run),
+                )
+            await asyncio.sleep(min(interval, remaining))

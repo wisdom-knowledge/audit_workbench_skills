@@ -1,6 +1,6 @@
 # audit-workbench-mcp
 
-审核工作台管理端的 MCP 薄封装。它调用已有的 `/api/v1/admin` 接口，不新增后端接口，权限、版本冲突检查和幂等仍由后端负责。
+审核工作台管理端的 MCP 薄封装。它调用已有的 `/api/v1/admin` 接口（千识-飞书绑定补偿和按飞书账号名查 talent_id 用的是专为它新增的接口），权限、版本冲突检查和幂等仍由后端负责。
 
 运行形态是本地 stdio：MCP 客户端（Claude Code、Codex）在会话开始时按配置拉起进程，会话结束时进程退出。
 
@@ -33,8 +33,11 @@
 | `created_workflows` | 等待同步，再用 lark-cli 回读启用状态和人工修补状态 | 读 |
 | `enable_workflows` | lark-cli `+workflow-enable`，模版二审核操作工作流修补后才启用 | 写 |
 | `check_auditor_binding` | `GET .../auditors/feishu-binding` | 读 |
+| `find_talent_by_feishu_name` | `GET /admin/talent-feishu-binding/lookup`，按飞书账号名精确匹配 talent_feishu_binding，返回唯一、同名多人、未查到三类 | 读 |
 | `onboard_status` | 并发读 editor、workflows、auditors、feishu-binding，已发布时再用 lark-cli 回读工作流状态，判断接入阶段 | 读 |
 | `trace` | `GET .../audit-workbench/trace`，再用 lark-cli 回读该轮入队工作流是否启用；提交后结论待定时用 aliyun CLI 按 record_id 查 SLS 运行日志，给出卡点与证据 | 读 |
+| `compensate_talent_feishu_binding` | `POST /admin/talent-feishu-binding/compensation-runs` 启动千识-飞书绑定 diff 补偿，再轮询结果；`write=false` 只 diff | 读（`write=true` 时为写） |
+| `get_binding_compensation` | `GET /admin/talent-feishu-binding/compensation-runs/{run_id}` | 读 |
 
 ### 推荐配置
 

@@ -1,6 +1,6 @@
 # 安装
 
-入口 `audit-workbench`、五个子技能（onboard、config、workflow、auditors、ops）和 `audit-workbench`
+入口 `audit-workbench`、六个子技能（onboard、config、workflow、auditors、ops、talent-feishu）和 `audit-workbench`
 MCP 打包在同一个插件里，一起安装。子技能之间用相对路径互相引用，只装其中一个会找不到共用的规则。
 
 ## 插件安装

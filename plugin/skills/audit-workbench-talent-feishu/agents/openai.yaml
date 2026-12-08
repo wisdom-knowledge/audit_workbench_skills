@@ -1,0 +1,6 @@
+interface:
+  display_name: "千识-飞书绑定补偿"
+  short_description: "手动触发一次千识-飞书绑定 diff 补偿，可选只 diff 或写表"
+  default_prompt: "Use $audit-workbench-talent-feishu to run a talent-feishu binding diff compensation, diff only or diff and write."
+policy:
+  allow_implicit_invocation: true

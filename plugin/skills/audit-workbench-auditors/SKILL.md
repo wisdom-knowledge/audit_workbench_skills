@@ -1,23 +1,35 @@
 ---
 name: audit-workbench-auditors
 description: >
-  管理审核工作台项目的审核员：按 talent_id 添加或移除审核员，查名单，检查审核员是否已绑定飞书
-  账号并提醒未绑定的人去专家端绑定。不要用于改配置或处理工作流。
+  管理审核工作台项目的审核员：按 talent_id 或飞书账号名添加审核员，按 talent_id 移除审核员，查名单，
+  检查审核员是否已绑定飞书账号并提醒未绑定的人去专家端绑定。不要用于改配置或处理工作流。
 ---
 
 # 审核员
 
 先读 [通用规则](../audit-workbench/references/rules.md)。环境和项目 ID 按入口的「定位项目」取得。
 
-## 只接受 talent_id
+## 识别审核员
 
-增删审核员只按 talent_id。用户给的是姓名或手机号时，请用户提供对应的 talent_id，不要自己查表
-匹配。查名单时可以按姓名模糊筛：`list_auditors(env, project_id, talent_name=...)`。
+添加时接受 talent_id 或飞书账号名，移除只接受 talent_id。用户给的是手机号或千识姓名时，请用户
+提供 talent_id 或飞书账号名，不要自己查表匹配。查名单时可以按千识姓名模糊筛：
+`list_auditors(env, project_id, talent_name=...)`。
+
+一次给的内容里两种可以混着出现：纯数字的按 talent_id，其余按飞书账号名。拿不准某一项是哪种时问用户。
 
 ## 添加
 
-`add_auditors(env, project_id, talent_ids)`。先预览，同意后带 `confirm=true`；生产环境另传
-`confirm_project_id`。
+1. talent_id 直接进入第 3 步。
+2. 飞书账号名先调用 `find_talent_by_feishu_name(env, feishu_names)`，把 `lookup_markdown` 原样展示，
+   等用户回复。工具按飞书账号名精确匹配 talent_feishu_binding 表。
+   - `resolved` 里的名字只查到一个 talent_id，用户确认后才算数。
+   - `ambiguous` 里的名字同名多人，必须由用户选定其中一个，不要按绑定时间或千识姓名替用户选。
+     用户没选完的不加，提醒还差哪几个。
+   - `not_found` 里的名字请用户直接提供 talent_id。查不到可能是还没绑定飞书，也可能是飞书改过名还没同步。
+   - 用户说某个结果不对时，这个人不加，请用户给 talent_id。
+3. 把直接给的 talent_id 和用户确认过的 talent_id 合在一起，调用
+   `add_auditors(env, project_id, talent_ids)`。先预览，同意后带 `confirm=true`；生产环境另传
+   `confirm_project_id`。
 
 返回里 `added` 和 `skipped` 都要告诉用户：已在名单中的会被跳过，不存在的 talent_id 会在
 `skipped` 里给出原因。一个都没加上时停下，请用户核对 talent_id，不要继续检查绑定。

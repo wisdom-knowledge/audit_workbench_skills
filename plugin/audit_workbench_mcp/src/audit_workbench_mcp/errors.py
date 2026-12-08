@@ -59,12 +59,14 @@ class AuditWorkbenchError(Exception):
         *,
         http_status: int | None = None,
         detail: Any = None,
+        hint: str | None = None,
     ) -> None:
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
         self.http_status = http_status
         self.detail = detail
+        self.hint = hint
 
     def to_payload(self) -> dict[str, Any]:
         payload: dict[str, Any] = {"ok": False, "code": self.code, "message": self.message}
@@ -72,7 +74,7 @@ class AuditWorkbenchError(Exception):
             payload["http_status"] = self.http_status
         if self.detail is not None:
             payload["detail"] = self.detail
-        hint = _HINTS.get(self.code)
+        hint = self.hint or _HINTS.get(self.code)
         if hint:
             payload["hint"] = hint
         return payload

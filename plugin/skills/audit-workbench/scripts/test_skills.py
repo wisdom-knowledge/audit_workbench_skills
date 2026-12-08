@@ -19,6 +19,7 @@ NAMES = (
     "audit-workbench-workflow",
     "audit-workbench-auditors",
     "audit-workbench-ops",
+    "audit-workbench-talent-feishu",
 )
 LINK = re.compile(r"\]\(([^)#\s]+\.md)\)")
 CODE = re.compile(r"`([a-z][a-z_]+)(?:\(|`)")
@@ -64,6 +65,10 @@ def test_tool_names_exist_in_mcp():
         "task_submit", "trace_id", "not_submitted", "log_missing", "feishu_changed",
         "writeback_failed", "not_configured", "action_workflow_not_run", "action_not_cleared",
         "enqueue_not_returned", "action_workflow_half",
+        # 千识-飞书绑定补偿的参数和返回字段
+        "confirm_env", "compensation_markdown", "run_id", "result_unknown",
+        # 按飞书账号名查 talent_id 的返回字段
+        "lookup_markdown", "not_found",
     }
     unknown = set()
     for doc in _docs():

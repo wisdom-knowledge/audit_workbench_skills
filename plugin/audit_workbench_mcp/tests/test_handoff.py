@@ -200,3 +200,40 @@ def test_check_auditor_binding_passes_talent_ids() -> None:
     out = asyncio.run(service.check_auditor_binding("boe", 7, [2, 3]))
     assert calls[0].url.params.get_list("talent_ids") == ["2", "3"]
     assert out["unbound"] == [2] and "🔴" in out["binding_markdown"]
+
+
+# ---- feishu name lookup ----------------------------------------------------------
+
+
+_LOOKUP = {"items": [
+    {"feishuName": "张三", "matches": [{"talentId": 1, "talentName": "张三", "boundAt": "2026-11-20 09:30:00"}]},
+    {"feishuName": "李四", "matches": [
+        {"talentId": 2, "talentName": "李四", "boundAt": "2026-11-21 10:00:00"},
+        {"talentId": 3, "talentName": "", "boundAt": None},
+    ]},
+    {"feishuName": "王五", "matches": []},
+]}
+
+
+def test_name_lookup_report_numbers_duplicates_and_flags_missing() -> None:
+    text = handoff.render_name_lookup(_LOOKUP["items"])
+    assert "✅ 张三 → talent_id 1（千识姓名 张三，绑定于 2026-11-20 09:30:00）" in text
+    assert "⚠️ 李四：同名 2 人，请选一个" in text
+    assert "  1. talent_id 2" in text and "  2. talent_id 3（千识姓名未知）" in text
+    assert "❌ 王五：没查到" in text
+    assert text.splitlines()[-1].startswith("请确认以上 talent_id")
+
+
+def test_name_lookup_report_without_any_match_has_no_confirm_line() -> None:
+    text = handoff.render_name_lookup([{"feishuName": "王五", "matches": []}])
+    assert "请确认" not in text
+
+
+def test_find_talent_by_feishu_name_splits_resolved_ambiguous_missing() -> None:
+    service, calls = make_service({"/talent-feishu-binding/lookup": _LOOKUP})
+    out = asyncio.run(service.find_talent_by_feishu_name("boe", ["张三", "李四", "王五"]))
+    assert calls[0].url.path.endswith("/admin/talent-feishu-binding/lookup")
+    assert calls[0].url.params.get_list("feishu_names") == ["张三", "李四", "王五"]
+    assert out["resolved"] == {"张三": 1}
+    assert out["ambiguous"] == ["李四"] and out["not_found"] == ["王五"]
+    assert "project_id" not in out

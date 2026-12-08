@@ -48,10 +48,14 @@ d. 用户给出视图链接后调用 set_enqueue_views；要改字段或映射�
 e. pre_publish_checklist 展示发布前清单，用户确认后 publish。
 f. created_workflows 等待同步并列出已创建的工作流，用户确认后 enable_workflows。
 g. 用户提供审核员 talent_id 后 add_auditors，再 check_auditor_binding；未绑定的务必提醒。
+   用户给的是飞书账号名时先 find_talent_by_feishu_name，把 lookup_markdown 给用户确认（同名多人让用户选一个），确认后才 add_auditors。
 h. verify_pipeline 做发布后全链路校验，把 checklist_markdown 原样展示；有 ❌ 先处理再校验一次。
 
 中途恢复时调用 onboard_status，按返回的 stage 接着做。
 排查某条记录时调用 trace，把 trace_markdown 原样展示。
+千识-飞书（talent-feishu）绑定 diff 补偿：compensate_talent_feishu_binding，只是人工介入入口，不影响每日定时补偿。
+默认 write=false 只 diff 不写表，直接执行；write=true 先预览，用户同意后带 confirm=true（生产再加 confirm_env="prod"）。
+把 compensation_markdown 原样展示；timed_out=true 时用 get_binding_compensation 按 run_id 接着等。
 
 所有写操作默认只返回预览（confirm=false），把预览给用户看并得到同意后，再带 confirm=true 调用。
 例外：suggest_draft 在项目没有草稿时直接保存；set_enqueue_views 只写用户在对话中给出的链接，直接保存。
@@ -409,6 +413,51 @@ async def check_auditor_binding(
     talent_ids: Annotated[list[int] | None, Field(description="只查这些人；不传查全部启用中的审核员")] = None,
 ) -> dict[str, Any]:
     return await _service.check_auditor_binding(env, project_id, talent_ids)
+
+
+@_tool("按飞书账号名查 talent_id（读 talent_feishu_binding，精确匹配）。用于添加审核员时用户只给了飞书名。只读。把 lookup_markdown 原样展示给用户确认：resolved 是唯一匹配，ambiguous 是同名多人、必须让用户选一个，not_found 请用户直接给 talent_id。用户确认前不要调用 add_auditors。")
+async def find_talent_by_feishu_name(
+    env: EnvArg,
+    feishu_names: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=255)]],
+        Field(min_length=1, max_length=50, description="飞书账号名列表，按用户给的原文传"),
+    ],
+) -> dict[str, Any]:
+    return await _service.find_talent_by_feishu_name(env, feishu_names)
+
+
+@_tool("千识-飞书（talent-feishu）绑定 diff 补偿的人工触发入口，后端异步执行，本工具启动后轮询到结束或 timeout。不影响每日定时补偿。write=false（默认）只 diff 不写 talent_feishu_binding，直接执行；write=true diff 并写表，是写操作：默认只返回预览，用户同意后带 confirm=true，生产环境还要 confirm_env=\"prod\"。把 compensation_markdown 原样展示。timed_out=true 不代表失败，用 get_binding_compensation 接着查。")
+async def compensate_talent_feishu_binding(
+    env: EnvArg,
+    write: Annotated[
+        bool, Field(description="false 只 diff 不写表；true diff 并写表")
+    ] = False,
+    confirm: Annotated[
+        bool, Field(description="仅 write=true 时有效：false 只返回预览，用户确认后传 true 才写表")
+    ] = False,
+    confirm_env: Annotated[
+        Literal["boe", "prod"] | None,
+        Field(description="仅生产写表需要：再填一次 prod，防止误操作"),
+    ] = None,
+    sample_limit: Annotated[
+        int, Field(ge=0, le=100, description="结果里附带多少条待写记录样例")
+    ] = 20,
+    timeout: Annotated[int, Field(ge=0, le=280, description="最多等待秒数")] = 240,
+    interval: Annotated[int, Field(ge=2, le=30)] = 5,
+) -> dict[str, Any]:
+    return await _service.compensate_talent_feishu_binding(
+        env, write, confirm, confirm_env, sample_limit, timeout, interval
+    )
+
+
+@_tool("查询一次千识-飞书绑定 diff 补偿任务，并等到结束或 timeout（timeout=0 只查一次）。用于 compensate_talent_feishu_binding 返回 timed_out=true 之后接着等，或返回 conflict 时查正在跑的任务。把 compensation_markdown 原样展示。")
+async def get_binding_compensation(
+    env: EnvArg,
+    run_id: Annotated[str, Field(min_length=1, max_length=64, description="任务 run_id")],
+    timeout: Annotated[int, Field(ge=0, le=280, description="最多等待秒数")] = 240,
+    interval: Annotated[int, Field(ge=2, le=30)] = 5,
+) -> dict[str, Any]:
+    return await _service.get_binding_compensation(env, run_id, timeout, interval)
 
 
 def main() -> None:

@@ -1,22 +1,23 @@
 # audit_workbench_skills
 
-审核工作台 skills 集合。入口技能、五个子技能和管理端 MCP 打包成 `audit-workbench` 插件，放在
+审核工作台 skills 集合。入口技能、六个子技能和管理端 MCP 打包成 `audit-workbench` 插件，放在
 `plugin/` 下。
 
 ## Skills
 
 | Skill | 用途 |
 |---|---|
-| [audit-workbench](plugin/skills/audit-workbench/SKILL.md) | 入口：定位项目，按目标分发到下面五个子技能 |
+| [audit-workbench](plugin/skills/audit-workbench/SKILL.md) | 入口：定位项目，按目标分发到下面六个子技能 |
 | [audit-workbench-onboard](plugin/skills/audit-workbench-onboard/SKILL.md) | 项目接入：配置推荐、发布、工作流启用、审核员绑定与交付 |
 | [audit-workbench-config](plugin/skills/audit-workbench-config/SKILL.md) | 修改已接入项目的配置并发布，放弃草稿，暂停或恢复 |
 | [audit-workbench-workflow](plugin/skills/audit-workbench-workflow/SKILL.md) | 查工作流同步状态、重试失败轮次、模版二人工修补、启用 |
 | [audit-workbench-auditors](plugin/skills/audit-workbench-auditors/SKILL.md) | 增删审核员，检查飞书账号绑定 |
 | [audit-workbench-ops](plugin/skills/audit-workbench-ops/SKILL.md) | 按 record_id 排查记录为什么没进专家端、提交后飞书为什么没变 |
+| [audit-workbench-talent-feishu](plugin/skills/audit-workbench-talent-feishu/SKILL.md) | 手动触发千识-飞书绑定 diff 补偿，只 diff 或写表；不影响每日定时补偿 |
 
 ## 安装插件
 
-插件一次装好六个技能和 `audit-workbench` MCP，不需要再手工注册 MCP。仓库是私有的，本机要能用 SSH
+插件一次装好七个技能和 `audit-workbench` MCP，不需要再手工注册 MCP。仓库是私有的，本机要能用 SSH
 或已登录的 `gh` 访问 GitHub。
 
 | 客户端 | 安装 | 更新 |

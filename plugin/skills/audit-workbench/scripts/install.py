@@ -22,6 +22,7 @@ SKILL_NAMES = (
     "audit-workbench-workflow",
     "audit-workbench-auditors",
     "audit-workbench-ops",
+    "audit-workbench-talent-feishu",
 )
 
 WELL_KNOWN = (

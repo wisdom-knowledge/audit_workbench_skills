@@ -3,6 +3,17 @@
 版本号同时写在 `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和
 `audit_workbench_mcp/pyproject.toml`，三处保持一致，`check_setup` 返回的就是这个版本。
 
+## 1.0.7
+
+- 新增子技能 `audit-workbench-talent-feishu` 和工具 `compensate_talent_feishu_binding` /
+  `get_binding_compensation`：手动触发一次千识-飞书（talent-feishu）绑定的 diff 补偿，后端异步执行，
+  工具轮询到结束。`write=false`（默认）只 diff 不写表，直接执行；`write=true` 先预览，确认后写表，
+  生产另需 `confirm_env="prod"`。只是人工介入入口，不影响后端每日定时补偿。需要后端已上线
+  `/admin/talent-feishu-binding/compensation-runs` 接口。
+- 新增只读工具 `find_talent_by_feishu_name`：添加审核员时可以给飞书账号名，按 talent_feishu_binding
+  精确匹配查出 talent_id，请用户确认后再添加；同名多人时由用户选一个。需要后端已上线
+  `/admin/talent-feishu-binding/lookup` 接口，且 talent_feishu_binding 已有 feishu_name 列。
+
 ## 1.0.6
 
 - 新增只读工具 `check_update`：对比本机插件版本和 GitHub main 上的版本，有新版本时按客户端（Claude Code /

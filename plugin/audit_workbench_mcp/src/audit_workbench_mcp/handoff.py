@@ -165,3 +165,29 @@ def render_binding(items: list[dict[str, Any]]) -> str:
             for i in unbound
         ]
     return "\n".join(lines)
+
+
+def _candidate(m: dict[str, Any]) -> str:
+    extra = [f"千识姓名 {m['talentName']}" if m.get("talentName") else "千识姓名未知"]
+    if m.get("boundAt"):
+        extra.append(f"绑定于 {m['boundAt']}")
+    return f"talent_id {m['talentId']}（{'，'.join(extra)}）"
+
+
+def render_name_lookup(items: list[dict[str, Any]]) -> str:
+    """飞书账号名 → talent_id 的候选，唯一的直接给出，同名多人的编号列出让用户选。"""
+    lines = ["**按飞书账号名查 talent_id**", ""]
+    for item in items:
+        name, matches = item["feishuName"], item.get("matches") or []
+        if len(matches) == 1:
+            lines.append(f"- ✅ {name} → {_candidate(matches[0])}")
+        elif matches:
+            lines.append(f"- ⚠️ {name}：同名 {len(matches)} 人，请选一个")
+            lines += [f"  {n}. {_candidate(m)}" for n, m in enumerate(matches, 1)]
+        else:
+            lines.append(
+                f"- ❌ {name}：没查到。可能还没绑定飞书，或飞书改过名还没同步，请直接提供 talent_id"
+            )
+    if any(item.get("matches") for item in items):
+        lines += ["", "请确认以上 talent_id 是否正确；同名的请回复选第几个。确认后再预览添加。"]
+    return "\n".join(lines)

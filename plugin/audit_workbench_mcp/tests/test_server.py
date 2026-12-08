@@ -24,6 +24,7 @@ EXPECTED_TOOLS = {
     "get_reference_configs", "get_field_groups", "suggest_draft", "set_enqueue_views",
     "ensure_app_collaborator", "pre_publish_checklist", "created_workflows",
     "enable_workflows", "check_auditor_binding", "onboard_status", "trace",
+    "compensate_talent_feishu_binding", "get_binding_compensation", "find_talent_by_feishu_name",
 }
 
 
