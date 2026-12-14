@@ -36,7 +36,7 @@ a. get_editor 判断模版类型；parse_feishu 取底表字段；ensure_app_col
 b. get_reference_configs 取参考项目。按分组和语义判断轮次数，再逐轮产出对齐表：
    {"rounds":[{"round":1,
      "fields":[{"field_id":"<本底表字段ID>","matches":{"<参考项目ID>":"<该项目同轮对应字段名或 null>"}}],
-     "roles":{"status|reviewer|talent_id|audit_advice|audit_action":{"field_id":"…","basis":"exact|semantic|none","reason":"…"}},
+     "roles":{"status|reviewer|audit_action":{"field_id":"…","basis":"exact|semantic|none","reason":"…"}},
      "status_mapping":{"<飞书选项>":{"target":"<平台状态>","basis":"exact|semantic|none","reason":"…"}}}]}
    fields 只放本底表里的字段；名称相同才算 exact，凭语义判断的一律 semantic。
 c. suggest_draft 保存草稿。推荐配置分三步确认，每步只展示一段、等用户确认后再进下一步：
@@ -410,7 +410,7 @@ async def enable_workflows(
     return await _service.enable_workflows(env, project_id, confirm, confirm_project_id)
 
 
-@_tool("发布后全链路校验，只读：有审核员；每轮审核员 talent_id 字段是查找引用、且引用的表在同一个多维表格里；「人才招聘」是底表可管理协作者；等待工作流创建完成。每项 ✅ 通过、❌ 不通过（读不到也算 ❌）、⏳ 工作流仍在创建。把 checklist_markdown 原样展示给用户。")
+@_tool("发布后全链路校验，只读：有审核员；「人才招聘」是底表可管理协作者；等待工作流创建完成。每项 ✅ 通过、❌ 不通过（读不到也算 ❌）、⏳ 工作流仍在创建。把 checklist_markdown 原样展示给用户。")
 async def verify_pipeline(
     env: EnvArg,
     project_id: ProjectIdArg,

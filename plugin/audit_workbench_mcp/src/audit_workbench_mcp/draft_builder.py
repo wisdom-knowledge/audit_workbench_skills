@@ -38,7 +38,7 @@ LOW = "low"
 UNRESOLVED = "unresolved"
 
 # Roles that must be bound for workflows and submission to work, per template.
-REQUIRED_ROLES = {1: ("status", "talent_id"), 2: ("status", "talent_id", "reviewer", "audit_action")}
+REQUIRED_ROLES = {1: ("status", "reviewer"), 2: ("status", "reviewer", "audit_action")}
 
 
 def round_name(index: int) -> str:

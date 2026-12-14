@@ -48,7 +48,7 @@ REF_A = compact(
      ref_field("a3", "标签", "EXPERT_INFO"), ref_field("a4", "审核状态", "AUDIT_ACTION", "EDITABLE", "SINGLE_SELECT")],
     {"QUESTION_INFO": [{"id": "b", "columns": 2, "slots": [["a1"], ["a2"]]}],
      "AUDIT_ACTION": [{"id": "c", "columns": 1, "slots": [["a4"]]}]},
-    roles={"statusFieldId": "a4", "talentIdFieldId": "a9"},
+    roles={"statusFieldId": "a4", "reviewerFieldId": "a9"},
     mapping={"打回": "待返修"},
 )
 REF_B = compact(
@@ -73,7 +73,7 @@ BASE = [
      "permission": "READONLY", "degraded": True},
     {"id": "n4", "name": "审核状态", "fieldType": "SINGLE_SELECT", "options": ["待审核", "打回", "搁置"],
      "displayArea": "AUDIT_ACTION", "permission": "READONLY"},
-    {"id": "n5", "name": "一审人员ID", "fieldType": "TEXT", "options": [], "displayArea": "QUESTION_INFO", "permission": "READONLY"},
+    {"id": "n5", "name": "一审人员", "fieldType": "USER", "options": [], "displayArea": "QUESTION_INFO", "permission": "READONLY"},
 ]
 
 ALIGNMENT = {"rounds": [{
@@ -87,7 +87,7 @@ ALIGNMENT = {"rounds": [{
     ],
     "roles": {
         "status": {"field_id": "n4", "basis": "exact"},
-        "talent_id": {"field_id": "n5", "basis": "semantic", "reason": "参考项目叫「一轮审核员talent_id」"},
+        "reviewer": {"field_id": "n5", "basis": "semantic", "reason": "参考项目叫「人审1-审核员」"},
     },
     "status_mapping": {"待审核": {"target": "待审核", "basis": "exact"}},
 }]}
@@ -189,15 +189,16 @@ def test_minority_field_becomes_optional() -> None:
 def test_roles_confidence_and_required_roles() -> None:
     roles = build()["report"]["rounds"][0]["roles"]
     assert roles["status"]["confidence"] == db.HIGH
-    assert roles["talent_id"]["confidence"] == db.LOW
-    assert set(roles) == {"status", "talent_id"}
+    assert roles["reviewer"]["confidence"] == db.LOW
+    assert set(roles) == {"status", "reviewer"}
 
     alignment = json.loads(json.dumps(ALIGNMENT))
     alignment["rounds"][0]["roles"] = {"status": {"field_id": "ghost", "basis": "exact"}}
     roles = build(alignment)["report"]["rounds"][0]["roles"]
     assert roles["status"]["confidence"] == db.UNRESOLVED
     assert "不在本项目底表" in roles["status"]["reason"]
-    assert roles["talent_id"]["confidence"] == db.UNRESOLVED  # required for template one
+    assert roles["reviewer"]["confidence"] == db.UNRESOLVED  # required for template one
+    assert "talent_id" not in roles and "audit_advice" not in roles
 
 
 def test_status_mapping_falls_back_to_reference_votes() -> None:
@@ -266,7 +267,8 @@ def test_config_shape_matches_admin_draft() -> None:
     assert "sourceFields" not in config  # 全量字段池后端不存，草稿里不带
     assert config["canvasRatio"] == "LEFT_2_RIGHT_1"
     rule = config["auditStatusRules"][0]
-    assert rule["statusFieldId"] == "n4" and rule["talentIdFieldId"] == "n5"
+    assert rule["statusFieldId"] == "n4" and rule["reviewerFieldId"] == "n5"
+    assert "talentIdFieldId" not in rule and "auditAdviceFieldId" not in rule
     # every option of the status field is a key, unresolved ones as ""
     assert rule["statusValueMapping"] == {"待审核": "待审核", "打回": "待返修", "搁置": ""}
     assert rule["enqueueViewUrl"] == ""
@@ -318,7 +320,7 @@ def test_mapping_step_splits_field_and_status_tables() -> None:
     assert "🟢 置信度最高，可以不关注" in text
     assert text.index("字段映射\n") < text.index("状态枚举映射\n")
     assert "| 🔴 搁置 | — | 请从 7 个平台状态中选一个 |" in text
-    assert "| 🟡 talent_id | 一审人员ID | 参考项目叫「一轮审核员talent_id」 |" in text
+    assert "| 🟡 审核人 | 一审人员 | 参考项目叫「人审1-审核员」 |" in text
     assert "| 🟢 审核状态 | 审核状态 |" in text and "| 🟢 待审核 | 待审核 |" in text
     assert "低置信" not in text and "状态「" not in text and "审核状态字段" not in text
     assert "🔴 的项请给出选择" in text and "（⭐️更快捷）" in text
@@ -335,7 +337,7 @@ def _two_round_report() -> dict:
         "workbench_type": 1, "base_field_count": 9, "references": [{"project_id": 1}],
         "rounds": [
             rnd(1, "轮次一",
-                {"talent_id": _info("一审ID", "low", "按语义推断"), "status": _info("初审状态", "high")},
+                {"reviewer": _info("一审人员", "low", "按语义推断"), "status": _info("初审状态", "high")},
                 {"搁置": _info("", "unresolved")}),
             rnd(2, "轮次二",
                 {"reviewer": _info("", "unresolved", "参考项目里没有对应字段")},
@@ -349,7 +351,7 @@ def test_mapping_step_splits_rounds_and_orders_red_yellow_green() -> None:
     one, two = text.split("**轮次二**")
     assert "**轮次一**" in one and "轮次二" not in one
     fields_one = one.split("字段映射\n")[1].split("状态枚举映射\n")[0]
-    assert fields_one.index("| 🟡 talent_id | 一审ID | 按语义推断 |") < fields_one.index("| 🟢 审核状态 | 初审状态 | 名称一致 |")
+    assert fields_one.index("| 🟡 审核人 | 一审人员 | 按语义推断 |") < fields_one.index("| 🟢 审核状态 | 初审状态 | 名称一致 |")
     assert "| 🔴 搁置 | — | 请从 7 个平台状态中选一个 |" in one.split("状态枚举映射\n")[-1]
     assert "| 🔴 审核人 | — | 参考项目里没有对应字段 |" in two
     assert "| 🟡 复核中 | 其他 | 按语义推断 |" in two
@@ -432,7 +434,7 @@ def make_service(editor_draft: dict | None):
 
 SIMPLE_ALIGNMENT = {"rounds": [{"round": 1,
     "fields": [{"field_id": "n1", "matches": {"1201": "题目ID"}}, {"field_id": "n4", "matches": {"1201": "审核状态"}}],
-    "roles": {"status": {"field_id": "n4", "basis": "exact"}, "talent_id": {"field_id": "n5", "basis": "exact"}}}]}
+    "roles": {"status": {"field_id": "n4", "basis": "exact"}, "reviewer": {"field_id": "n5", "basis": "exact"}}}]}
 
 
 def _suggest(service, **kw):

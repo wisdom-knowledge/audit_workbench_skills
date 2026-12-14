@@ -58,7 +58,7 @@ def test_tool_names_exist_in_mcp():
         "talent_name", "display_status", "force_update", "timed_out", "ready_to_publish",
         "report_markdown", "checklist_markdown", "workflows_markdown", "binding_markdown",
         "page_url", "pending_count", "needs_reassign", "feishu_table_url", "status_mapping",
-        "talent_id", "audit_advice", "audit_action", "workbench_type", "published_at",
+        "talent_id", "audit_action", "workbench_type", "published_at",
         "field_id", "project_id", "missing_views", "draft_after_publish", "trace_markdown",
         "all_pass", "record_id", "setup_markdown", "mapping_markdown", "views_markdown",
         # trace 提交后判断的结论码和证据字段

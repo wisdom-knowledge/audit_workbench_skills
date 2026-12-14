@@ -3,6 +3,14 @@
 版本号同时写在 `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和
 `audit_workbench_mcp/pyproject.toml`，三处保持一致，`check_setup` 返回的就是这个版本。
 
+## 1.0.9
+
+- 角色字段映射去掉 `talent_id` 和 `audit_advice`（审核建议），和管理端配置页第二步保持一致：审核员由
+  审核人列经飞书绑定反查 talent_id，这两列平台不再使用。`suggest_draft` 的草稿不再写
+  `talentIdFieldId` / `auditAdviceFieldId`，2.2 字段映射也不再展示这两行。
+- 推荐时的必填角色改为审核状态 + 审核人（模版二另加审核操作），原来的 talent_id 不再必填。
+- `verify_pipeline` 的说明和发布文档去掉「talent_id 字段是查找引用」这项，代码里 1.0.8 已不再检查。
+
 ## 1.0.8
 
 - 接入 2.3 改为先推荐入队条件：新增只读工具 `suggest_enqueue_views`，在 2.2 确认后按草稿里的状态映射

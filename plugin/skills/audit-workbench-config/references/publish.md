@@ -50,11 +50,9 @@ publish(env, project_id, config, base_version, confirm=true, confirm_project_id=
 工具只读，把 `checklist_markdown` 原样展示给用户。清单逐项打 ✅ 或 ❌：
 
 - 有审核员：审核员数量为 0 时 ❌。
-- 依赖无误：每一轮审核员 talent_id 对应的字段必须是查找引用，且引用的表在同一个多维表格里。
 - 依赖无误：「人才招聘」是底表可管理协作者。
 - 工作流创建：等工作流同步完成。仍在排队或执行时是 ⏳，稍后再调一次，不说成已通过。
 
 读不到的项一律算 ❌，不要说成通过。有 ❌ 时按每项的说明处理，处理完再调一次 `verify_pipeline`：
 没有审核员走 [审核员](../../audit-workbench-auditors/SKILL.md)；协作者缺失或权限不够用
-`ensure_app_collaborator`；talent_id 不是引用或引用的表不在当前多维表格，请用户在飞书上改底表字段，
-或在配置页换一个字段后重新发布；工作流失败走 [工作流](../../audit-workbench-workflow/SKILL.md) 的重试。
+`ensure_app_collaborator`；工作流失败走 [工作流](../../audit-workbench-workflow/SKILL.md) 的重试。

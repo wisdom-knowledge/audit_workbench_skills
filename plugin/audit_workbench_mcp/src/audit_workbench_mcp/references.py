@@ -18,8 +18,6 @@ AREAS = ("QUESTION_INFO", "EXPERT_INFO", "MACHINE_AUDIT_INFO", "AUDIT_ACTION")
 ROLE_KEYS = {
     "status": "statusFieldId",
     "reviewer": "reviewerFieldId",
-    "talent_id": "talentIdFieldId",
-    "audit_advice": "auditAdviceFieldId",
     "audit_action": "auditActionFieldId",
 }
 

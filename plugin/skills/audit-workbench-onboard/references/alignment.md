@@ -37,7 +37,7 @@
    ],
    "roles": {
      "status": {"field_id": "fldS", "basis": "exact", "reason": "名称与单选类型一致"},
-     "talent_id": {"field_id": "fldT", "basis": "semantic", "reason": "参考项目叫「一轮审核员talent_id」"}
+     "reviewer": {"field_id": "fldR", "basis": "semantic", "reason": "参考项目叫「人审1-审核员」"}
    },
    "status_mapping": {
      "待审核": {"target": "待审核", "basis": "exact", "reason": "文案一致"},
@@ -49,9 +49,9 @@
 - `matches` 的 key 是参考项目 ID 字符串，value 是该项目**同一轮**里的字段名；没有对应写 null。
   只写参考项目里真实存在的字段名，写错的名字会被工具忽略、不算这一票。
 - `fields` 只放阶段 1 `parse_feishu` 返回的本底表字段 ID。放进不存在的 ID 会被工具拒绝。
-- `roles` 可选五个键：`status`、`reviewer`、`talent_id`、`audit_advice`、`audit_action`。
-  模版二必须有 `audit_action`。判断时先按分组缩小候选，再在组内按名称、类型和选项判断。
-  类型是硬约束：审核状态必须是单选，审核人通常必须是人员，talent_id 通常是文本或数字。
+- `roles` 可选三个键：`status`、`reviewer`、`audit_action`。`status` 和 `reviewer` 必须有，
+  模版二还必须有 `audit_action`。判断时先按分组缩小候选，再在组内按名称、类型和选项判断。
+  类型是硬约束：审核状态必须是单选，审核人通常必须是人员。
 - `status_mapping` 的 key 是本项目审核状态字段的 `options` 文本，value 的 `target` 只能是平台
   七个状态之一：待审核、审核通过、审核拒绝、已返修待审核、待返修、其他、做题中。
 - `basis` 只有三种：`exact` 名称或文案完全一致、类型也匹配；`semantic` 凭语义或分组推断；

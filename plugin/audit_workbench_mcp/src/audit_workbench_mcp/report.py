@@ -26,8 +26,6 @@ PERM_LABEL = {"READONLY": "⚪ 仅阅读", "EDITABLE": "🔵 可编辑"}
 ROLE_LABEL = {
     "status": "审核状态",
     "reviewer": "审核人",
-    "talent_id": "talent_id",
-    "audit_advice": "审核建议",
     "audit_action": "审核操作",
 }
 TEMPLATE_LABEL = {1: "模版一", 2: "模版二"}
